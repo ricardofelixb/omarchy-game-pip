@@ -43,10 +43,13 @@ PanelWindow {
     ? [capture.sourceSize.width, capture.sourceSize.height]
     : (client ? client.size : null)
   readonly property real aspect: Model.aspectOf(sourceSize)
-  readonly property var rect: live ? live : (!screen ? { x: 0, y: 0, width: 1, height: 1 }
+  // A gesture's rect is clamped to the current screen each time, so a monitor
+  // change mid-drag cannot leave it off screen.
+  readonly property var rect: !screen ? { x: 0, y: 0, width: 1, height: 1 }
+    : live ? Model.place(live.x, live.y, live.width, screen.width, screen.height, aspect)
     : placement ? Model.fromFractions(placement, screen.width, screen.height, sourceSize)
     : Model.defaultRect(screen.width, screen.height, sourceSize,
-        { right: Style.gapsOut + reserved(2), bottom: Style.gapsOut + reserved(3) }))
+        { right: Style.gapsOut + reserved(2), bottom: Style.gapsOut + reserved(3) })
   readonly property var corner: pinnedCorner ? pinnedCorner
     : (screen ? Model.handleCorner(rect, screen.width, screen.height) : { right: false, bottom: false })
   readonly property string appId: client ? String(client.class || client.initialClass || "") : ""
@@ -125,7 +128,7 @@ PanelWindow {
 
   // Report the finished gesture and let the saved placement take over.
   function finish() {
-    var shape = live
+    var shape = live ? rect : null // the clamped rect, as shown
     live = null
     gesturing = false
     if (shape && screen) placed(Model.toFractions(shape, screen.width, screen.height))
