@@ -1,6 +1,6 @@
 # Game PiP
 
-An Omarchy shell plugin that keeps an eye on your Steam game. When a game is running and you switch to another workspace, a small live picture of it appears in the bottom-right corner. When the game's workspace is visible again, the picture goes away. Click it to focus the game, which also takes you to its workspace.
+An Omarchy shell plugin that keeps an eye on your Steam game. When a game is running and you switch to another workspace, a small live picture of it appears, bottom-right by default. When the game's workspace is visible again, the picture goes away. Click it to focus the game, which also takes you to its workspace.
 
 There is no bar icon, no settings and nothing to set up.
 
@@ -18,7 +18,10 @@ Services mount when the shell starts, so restart it once after enabling.
 - A window counts as a game when its class matches `steam_app_<number>`, Hyprland reports its content type as `game`, or its process was launched by Steam (a nonzero `SteamAppId` or `SteamGameId` in `/proc/<pid>/environ`, which catches native games such as CS2). The Steam client's own windows are ignored. Each process is checked once. With several games, the most recently focused one is shown.
 - The picture shows only when the game's workspace is not displayed on any monitor (a special workspace counts when it is currently shown).
 - The live capture runs only while the picture is on screen, so nothing streams in the background.
-- The picture is 22% of the screen width, matches the game's aspect ratio and sits on the focused monitor. Its surface is only as large as the picture, so it never blocks clicks elsewhere.
+- The picture starts at 22% of the screen width, matches the game's aspect ratio and sits on the focused monitor. Its surface is only as large as the picture, so it never blocks clicks elsewhere.
+- Drag it with the left mouse button to move it anywhere on the screen. A click that moves less than about 6 pixels still focuses the game.
+- Resize it by dragging the small handle that appears on hover at the corner nearest the screen centre, or by scrolling over it (about 10% per step). The aspect ratio is kept and the width stays between 12% and 60% of the screen width. It always stays fully on screen.
+- Position and size are remembered across shell restarts and game launches in `~/.local/state/omarchy-game-pip/state.json` (honoring `XDG_STATE_HOME`), stored as fractions of the screen so they survive a resolution change. A missing or invalid file falls back to the bottom-right default. Delete the file to reset.
 
 ## Limits
 
@@ -33,7 +36,7 @@ node --test test/
 omarchy plugin validate .
 ```
 
-The selection and visibility rules live in `Model.js` as pure functions; `Service.qml` wires them to Hyprland and `PipWindow.qml` draws the picture.
+The selection, visibility, placement and clamping rules live in `Model.js` as pure functions; `Service.qml` wires them to Hyprland and `PipWindow.qml` draws the picture.
 
 ## License
 

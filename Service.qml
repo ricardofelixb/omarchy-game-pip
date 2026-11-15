@@ -51,6 +51,20 @@ Item {
     pidsToRead = Model.pidsToCheck(hyprClients, next)
   }
 
+  // Where the user left the PiP, as fractions of the screen; null means the
+  // bottom-right default. Read once at start and written when a gesture ends.
+  property var placement: null
+  readonly property string statePath: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
+    + "/omarchy-game-pip/state.json"
+
+  FileView {
+    id: store
+    path: root.statePath
+    printErrors: false
+    onLoaded: root.placement = Model.parseState(text())
+    onLoadFailed: root.placement = null
+  }
+
   readonly property var game: Model.pickGame(hyprClients, steamPids)
   readonly property bool wanted: Model.shouldShow(game, hyprMonitors)
 
@@ -108,6 +122,11 @@ Item {
     toplevel: root.lastToplevel
     client: root.lastGame
     fallbackTitle: strings.t("pip.untitled")
+    placement: root.placement
+    onPlaced: state => {
+      root.placement = state
+      store.setText(JSON.stringify(state))
+    }
     onActivated: {
       var command = Model.focusCommand(root.lastGame ? root.lastGame.address : "")
       if (command) Hyprland.dispatch(command)

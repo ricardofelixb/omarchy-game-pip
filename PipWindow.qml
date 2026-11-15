@@ -8,7 +8,9 @@ import qs.Ui
 import "Model.js" as Model
 
 // The PiP surface: exactly as big as the picture, so it never covers anything
-// else. It stays mapped through the fade-out and capture runs only while mapped.
+// else, placed with top/left layer margins. It stays mapped through the
+// fade-out and capture runs only while mapped. Drag it to move, drag the corner
+// handle or scroll to resize; the result is reported once, on release.
 PanelWindow {
   id: window
 
@@ -16,8 +18,15 @@ PanelWindow {
   property var toplevel: null
   property var client: null
   property string fallbackTitle: ""
+  // Saved placement as fractions of the screen ({ x, y, width }), or null.
+  property var placement: null
+  // Pixel rect while a gesture is under way; it tracks the pointer directly.
+  property var live: null
+  // The handle's corner is fixed for the length of a resize.
+  property var pinnedCorner: null
 
   signal activated()
+  signal placed(var state)
 
   readonly property bool mapped: shown || card.opacity > 0
   // The real frame size wins once a frame exists: a game can change resolution
@@ -25,9 +34,13 @@ PanelWindow {
   readonly property var sourceSize: capture.hasContent && capture.sourceSize.width > 0 && capture.sourceSize.height > 0
     ? [capture.sourceSize.width, capture.sourceSize.height]
     : (client ? client.size : null)
-  readonly property var pip: screen
-    ? Model.pipSize(screen.width, screen.height, sourceSize)
-    : { width: 1, height: 1 }
+  readonly property real aspect: Model.aspectOf(sourceSize)
+  readonly property var rect: live ? live : (!screen ? { x: 0, y: 0, width: 1, height: 1 }
+    : placement ? Model.fromFractions(placement, screen.width, screen.height, sourceSize)
+    : Model.defaultRect(screen.width, screen.height, sourceSize,
+        { right: Style.gapsOut + reserved(2), bottom: Style.gapsOut + reserved(3) }))
+  readonly property var corner: pinnedCorner ? pinnedCorner
+    : (screen ? Model.handleCorner(rect, screen.width, screen.height) : { right: false, bottom: false })
   readonly property string appId: client ? String(client.class || client.initialClass || "") : ""
   readonly property string title: client && client.title ? String(client.title) : fallbackTitle
   readonly property var desktopEntry: appId ? (DesktopEntries.byId(appId) || DesktopEntries.heuristicLookup(appId)) : null
@@ -36,10 +49,10 @@ PanelWindow {
 
   visible: mapped
   color: "transparent"
-  anchors { right: true; bottom: true }
-  margins { right: Style.gapsOut + reserved(2); bottom: Style.gapsOut + reserved(3) }
-  implicitWidth: pip.width
-  implicitHeight: pip.height
+  anchors { top: true; left: true }
+  margins { left: rect.x; top: rect.y }
+  implicitWidth: rect.width
+  implicitHeight: rect.height
   exclusionMode: ExclusionMode.Ignore
   WlrLayershell.namespace: "game-pip"
   WlrLayershell.layer: WlrLayer.Overlay
@@ -55,6 +68,22 @@ PanelWindow {
     }
     return 0
   }
+
+  function resizeTo(width) {
+    var c = corner
+    live = Model.resizeRect(rect, width, c.right, c.bottom, screen.width, screen.height, aspect)
+  }
+
+  // Report the finished gesture and let the saved placement take over.
+  function finish() {
+    if (!live || !screen) return
+    var state = Model.toFractions(live, screen.width, screen.height)
+    live = null
+    pinnedCorner = null
+    placed(state)
+  }
+
+  Timer { id: wheelDone; interval: 400; onTriggered: window.finish() }
 
   BorderSurface {
     id: card
@@ -132,10 +161,83 @@ PanelWindow {
       color: "black"
     }
 
-    HoverHandler { cursorShape: Qt.PointingHandCursor }
-    TapHandler {
+    HoverHandler { id: hover }
+
+    // Press and release in place focuses the game; dragging past a few pixels
+    // moves the PiP. Each move adds the pointer's offset from where it grabbed.
+    MouseArea {
+      id: body
+      property real grabX: 0
+      property real grabY: 0
+      property bool moving: false
+      anchors.fill: parent
       acceptedButtons: Qt.LeftButton
-      onTapped: window.activated()
+      cursorShape: moving ? Qt.SizeAllCursor : Qt.PointingHandCursor
+      onPressed: mouse => { grabX = mouse.x; grabY = mouse.y; moving = false }
+      onPositionChanged: mouse => {
+        var dx = mouse.x - grabX
+        var dy = mouse.y - grabY
+        if (!pressed || !window.screen || (!moving && Math.hypot(dx, dy) < 6)) return
+        moving = true
+        window.live = Model.moveRect(window.rect, dx, dy, window.screen.width, window.screen.height)
+      }
+      onReleased: {
+        if (moving) window.finish()
+        else if (containsMouse) window.activated()
+        moving = false
+      }
+    }
+
+    // Resize handle on the corner nearest the screen centre.
+    Rectangle {
+      id: handle
+      width: 16
+      height: 16
+      radius: 4
+      x: window.corner.right ? parent.width - width - 4 : 4
+      y: window.corner.bottom ? parent.height - height - 4 : 4
+      visible: window.shown && (hover.hovered || grip.pressed)
+      color: Qt.rgba(0, 0, 0, 0.55)
+      border.width: 1
+      border.color: Qt.rgba(1, 1, 1, 0.5)
+
+      Rectangle {
+        anchors.centerIn: parent
+        width: 10
+        height: 2
+        radius: 1
+        color: "white"
+        rotation: window.corner.right === window.corner.bottom ? 45 : -45
+      }
+
+      MouseArea {
+        id: grip
+        property real grabX: 0
+        property real grabY: 0
+        anchors.fill: parent
+        anchors.margins: -4
+        acceptedButtons: Qt.LeftButton
+        cursorShape: window.corner.right === window.corner.bottom ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
+        onPressed: mouse => { grabX = mouse.x; grabY = mouse.y; window.pinnedCorner = window.corner }
+        onPositionChanged: mouse => {
+          if (!pressed || !window.screen) return
+          var c = window.corner
+          var dx = (mouse.x - grabX) * (c.right ? 1 : -1)
+          var dy = (mouse.y - grabY) * (c.bottom ? 1 : -1)
+          window.resizeTo(window.rect.width + (dx + dy * window.aspect) / 2)
+        }
+        onReleased: window.finish()
+        onCanceled: window.finish()
+      }
+    }
+
+    WheelHandler {
+      acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+      onWheel: event => {
+        if (!window.screen || event.angleDelta.y === 0) return
+        window.resizeTo(Model.scrollWidth(window.rect.width, event.angleDelta.y))
+        wheelDone.restart()
+      }
     }
   }
 }
