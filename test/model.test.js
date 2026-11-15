@@ -91,3 +91,9 @@ test('only a valid address can be focused', () => {
   assert.equal(Model.focusCommand('55ab'), 'hl.dsp.focus({ window = "address:0x55ab" })');
   assert.equal(Model.focusCommand('x"}) os.exit()'), '');
 });
+
+test('a window that turns into a game later is picked once its contentType changes', () => {
+  const window = client({ address: '0xd', class: 'some-launcher', contentType: 'none' });
+  assert.equal(Model.pickGame([window]), null);
+  assert.equal(Model.pickGame([{ ...window, contentType: 'game' }]).address, '0xd');
+});

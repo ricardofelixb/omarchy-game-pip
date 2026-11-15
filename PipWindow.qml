@@ -20,8 +20,13 @@ PanelWindow {
   signal activated()
 
   readonly property bool mapped: shown || card.opacity > 0
+  // The real frame size wins once a frame exists: a game can change resolution
+  // while hidden. Before that, the size Hyprland last reported.
+  readonly property var sourceSize: capture.hasContent && capture.sourceSize.width > 0 && capture.sourceSize.height > 0
+    ? [capture.sourceSize.width, capture.sourceSize.height]
+    : (client ? client.size : null)
   readonly property var pip: screen
-    ? Model.pipSize(screen.width, screen.height, client ? client.size : null)
+    ? Model.pipSize(screen.width, screen.height, sourceSize)
     : { width: 1, height: 1 }
   readonly property string appId: client ? String(client.class || client.initialClass || "") : ""
   readonly property string title: client && client.title ? String(client.title) : fallbackTitle
@@ -82,11 +87,7 @@ PanelWindow {
 
       ScreencopyView {
         id: capture
-        anchors.centerIn: parent
-        // Aspect-fit to the real frame: the window can resize after the PiP did.
-        readonly property bool sized: hasContent && sourceSize.width > 0 && sourceSize.height > 0
-        width: sized ? Math.min(parent.width, parent.height * sourceSize.width / sourceSize.height) : parent.width
-        height: sized ? Math.min(parent.height, parent.width * sourceSize.height / sourceSize.width) : parent.height
+        anchors.fill: parent
         captureSource: window.mapped && window.toplevel ? window.toplevel.wayland : null
         live: window.mapped
         paintCursor: false

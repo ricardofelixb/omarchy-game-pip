@@ -91,6 +91,15 @@ Item {
     }
   }
 
+  // A window can set its content type to "game" after it opened, and Hyprland
+  // sends no event for that, so look again every few seconds.
+  Timer {
+    interval: 3000
+    running: true
+    repeat: true
+    onTriggered: Hyprland.refreshToplevels()
+  }
+
   Timer {
     id: refresh
     interval: 100
