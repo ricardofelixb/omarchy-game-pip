@@ -177,6 +177,14 @@ test('clampWidth never lets a tall game outgrow the screen height', () => {
   assert.ok(width / 0.5 <= SH);
 });
 
+test('a width-limited tall game never ends up taller than the screen, whatever the rounding', () => {
+  for (const [sw, sh, aspect] of [[1920, 1080, 1080 / 1920], [1366, 768, 0.5625], [2560, 1440, 0.4]]) {
+    const rect = Model.place(0, 0, 99999, sw, sh, aspect);
+    assert.ok(rect.height <= sh, `${sw}x${sh} ${aspect}: ${rect.height}`);
+    assert.ok(rect.width <= sw);
+  }
+});
+
 test('resizeRect keeps the aspect ratio and the corner opposite the handle fixed', () => {
   const rect = { x: 1400, y: 700, width: 400, height: 225 };
   const grown = Model.resizeRect(rect, 600, false, false, SW, SH, 16 / 9);
