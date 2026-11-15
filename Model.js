@@ -8,6 +8,9 @@ var STEAM_CLASS = /^steam_app_\d+$/
 var ADDRESS = /^(0x)?[0-9a-fA-F]+$/
 var WIDTH_FRACTION = 0.22
 var MAX_HEIGHT_FRACTION = 0.4
+var MIN_WIDTH_FRACTION = 0.12
+var MAX_WIDTH_FRACTION = 0.6
+var WHEEL_STEP = 1.1 // width factor per wheel notch (120 units)
 
 function windowClass(client) {
   return String((client && (client.class || client.initialClass)) || "")
@@ -104,7 +107,7 @@ function shouldShow(game, monitors) {
 // 22% of the screen width, in the game's aspect (16:9 until known), and never
 // taller than 40% of the screen.
 function pipSize(screenWidth, screenHeight, gameSize) {
-  var aspect = gameSize && gameSize[0] > 0 && gameSize[1] > 0 ? gameSize[0] / gameSize[1] : 16 / 9
+  var aspect = aspectOf(gameSize)
   var width = screenWidth * WIDTH_FRACTION
   var height = width / aspect
   var maxHeight = screenHeight * MAX_HEIGHT_FRACTION
@@ -113,6 +116,95 @@ function pipSize(screenWidth, screenHeight, gameSize) {
     width = height * aspect
   }
   return { width: Math.round(width), height: Math.round(height) }
+}
+
+function aspectOf(gameSize) {
+  return gameSize && gameSize[0] > 0 && gameSize[1] > 0 ? gameSize[0] / gameSize[1] : 16 / 9
+}
+
+function clamp(value, low, high) {
+  return Math.min(high, Math.max(low, value))
+}
+
+// Between 12% and 60% of the screen width, and never taller than the screen.
+function clampWidth(width, screenWidth, screenHeight, aspect) {
+  var max = Math.min(screenWidth * MAX_WIDTH_FRACTION, screenHeight * aspect)
+  var min = Math.min(screenWidth * MIN_WIDTH_FRACTION, max)
+  return Math.round(clamp(width, min, max))
+}
+
+// A rect of the given width (clamped) in the game's aspect, at x/y moved
+// inside the screen. Every placement goes through here.
+function place(x, y, width, screenWidth, screenHeight, aspect) {
+  var w = clampWidth(width, screenWidth, screenHeight, aspect)
+  var h = Math.round(w / aspect)
+  return {
+    x: Math.round(clamp(x, 0, Math.max(0, screenWidth - w))),
+    y: Math.round(clamp(y, 0, Math.max(0, screenHeight - h))),
+    width: w,
+    height: h
+  }
+}
+
+function moveRect(rect, dx, dy, screenWidth, screenHeight) {
+  return place(rect.x + dx, rect.y + dy, rect.width, screenWidth, screenHeight, rect.width / rect.height)
+}
+
+// The same PiP at a new width, with the corner opposite the handle held still.
+function resizeRect(rect, width, handleRight, handleBottom, screenWidth, screenHeight, aspect) {
+  var next = place(rect.x, rect.y, width, screenWidth, screenHeight, aspect)
+  var x = handleRight ? rect.x : rect.x + rect.width - next.width
+  var y = handleBottom ? rect.y : rect.y + rect.height - next.height
+  return place(x, y, next.width, screenWidth, screenHeight, aspect)
+}
+
+// About 10% per wheel notch; smooth wheels send fractions of a notch.
+function scrollWidth(width, angleDeltaY) {
+  return width * Math.pow(WHEEL_STEP, (angleDeltaY || 0) / 120)
+}
+
+// The resize handle goes on the corner nearest the screen centre, so it is
+// never against a screen edge.
+function handleCorner(rect, screenWidth, screenHeight) {
+  return {
+    right: rect.x + rect.width / 2 < screenWidth / 2,
+    bottom: rect.y + rect.height / 2 < screenHeight / 2
+  }
+}
+
+// Bottom-right, `margins` ({ right, bottom }) in from the screen edges.
+function defaultRect(screenWidth, screenHeight, gameSize, margins) {
+  var size = pipSize(screenWidth, screenHeight, gameSize)
+  return place(screenWidth - size.width - margins.right, screenHeight - size.height - margins.bottom,
+    size.width, screenWidth, screenHeight, aspectOf(gameSize))
+}
+
+// Placements are stored as fractions of the screen ({ x, y, width }: left,
+// top and width), so they survive a change of resolution.
+function toFractions(rect, screenWidth, screenHeight) {
+  return { x: rect.x / screenWidth, y: rect.y / screenHeight, width: rect.width / screenWidth }
+}
+
+function fromFractions(state, screenWidth, screenHeight, gameSize) {
+  return place(state.x * screenWidth, state.y * screenHeight, state.width * screenWidth,
+    screenWidth, screenHeight, aspectOf(gameSize))
+}
+
+// Stored state text -> { x, y, width } with the numbers clamped, or null
+// (use the default) when it is missing or not that shape.
+function parseState(text) {
+  var data
+  try { data = JSON.parse(String(text)) } catch (e) { return null }
+  if (!data || typeof data !== "object") return null
+  var keys = ["x", "y", "width"]
+  for (var i = 0; i < keys.length; i++) {
+    if (typeof data[keys[i]] !== "number" || !isFinite(data[keys[i]])) return null
+  }
+  return {
+    x: clamp(data.x, 0, 1),
+    y: clamp(data.y, 0, 1),
+    width: clamp(data.width, MIN_WIDTH_FRACTION, MAX_WIDTH_FRACTION)
+  }
 }
 
 // Hyprland here runs a Lua config, so dispatches use the hl.dsp form. The

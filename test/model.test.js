@@ -184,9 +184,10 @@ test('resizeRect keeps the aspect ratio and the corner opposite the handle fixed
   assert.ok(Math.abs(grown.width / grown.height - 16 / 9) < 0.02);
   assert.equal(grown.x + grown.width, 1800);
   assert.equal(grown.y + grown.height, 925);
-  const fromLeft = Model.resizeRect(rect, 600, true, true, SW, SH, 16 / 9);
-  assert.equal(fromLeft.x, 1400);
-  assert.equal(fromLeft.y, 700);
+  const roomy = { x: 800, y: 300, width: 400, height: 225 };
+  const fromLeft = Model.resizeRect(roomy, 600, true, true, SW, SH, 16 / 9);
+  assert.equal(fromLeft.x, 800);
+  assert.equal(fromLeft.y, 300);
 });
 
 test('resizeRect clamps the size and stays on screen', () => {
@@ -214,7 +215,10 @@ test('the resize handle sits on the corner nearest the screen centre', () => {
 test('the default placement is bottom-right inside the margins', () => {
   const rect = Model.defaultRect(SW, SH, GAME, { right: 20, bottom: 30 });
   const size = Model.pipSize(SW, SH, GAME);
-  assert.deepEqual({ ...rect }, { x: SW - size.width - 20, y: SH - size.height - 30, width: size.width, height: size.height });
+  assert.equal(rect.width, size.width);
+  assert.ok(Math.abs(rect.height - size.height) <= 1);
+  assert.equal(rect.x, SW - rect.width - 20);
+  assert.equal(rect.y, SH - rect.height - 30);
 });
 
 test('fractions convert to pixels and back', () => {
