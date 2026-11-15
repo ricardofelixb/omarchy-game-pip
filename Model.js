@@ -174,9 +174,10 @@ function handleCorner(rect, screenWidth, screenHeight) {
 
 // Bottom-right, `margins` ({ right, bottom }) in from the screen edges.
 function defaultRect(screenWidth, screenHeight, gameSize, margins) {
-  var size = pipSize(screenWidth, screenHeight, gameSize)
+  var aspect = aspectOf(gameSize)
+  var size = place(0, 0, pipSize(screenWidth, screenHeight, gameSize).width, screenWidth, screenHeight, aspect)
   return place(screenWidth - size.width - margins.right, screenHeight - size.height - margins.bottom,
-    size.width, screenWidth, screenHeight, aspectOf(gameSize))
+    size.width, screenWidth, screenHeight, aspect)
 }
 
 // Placements are stored as fractions of the screen ({ x, y, width }: left,
