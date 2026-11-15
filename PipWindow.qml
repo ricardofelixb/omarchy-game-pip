@@ -96,6 +96,7 @@ PanelWindow {
   }
 
   function press(item, mouse, kind) {
+    wheelDone.stop() // a pending scroll save joins this gesture's save
     start = { rect: rect, x: 0, y: 0 }
     var p = pointer(item, mouse)
     start = { rect: rect, x: p.x, y: p.y }
@@ -126,7 +127,7 @@ PanelWindow {
   // End of a press: true when it was a drag (saved), false when it was a click.
   function release() {
     var dragged = gesturing
-    if (dragged) finish()
+    if (dragged || live) finish()
     start = null
     mode = ""
     pinnedCorner = null
@@ -243,7 +244,7 @@ PanelWindow {
       cursorShape: window.gesturing ? Qt.SizeAllCursor : Qt.PointingHandCursor
       onPressed: mouse => window.press(body, mouse, "move")
       onPositionChanged: mouse => { if (pressed) window.drag(body, mouse) }
-      onReleased: { if (!window.release() && containsMouse) window.activated() }
+      onReleased: { if (!window.release()) window.activated() }
       onCanceled: window.release()
     }
 
@@ -277,7 +278,7 @@ PanelWindow {
         cursorShape: window.corner.right === window.corner.bottom ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
         onPressed: mouse => window.press(grip, mouse, "resize")
         onPositionChanged: mouse => { if (pressed) window.drag(grip, mouse) }
-        onReleased: { if (!window.release() && containsMouse) window.activated() }
+        onReleased: { if (!window.release()) window.activated() }
         onCanceled: window.release()
       }
     }
