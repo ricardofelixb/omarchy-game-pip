@@ -97,3 +97,56 @@ test('a window that turns into a game later is picked once its contentType chang
   assert.equal(Model.pickGame([window]), null);
   assert.equal(Model.pickGame([{ ...window, contentType: 'game' }]).address, '0xd');
 });
+
+const env = (...entries) => entries.join('\0') + '\0';
+
+test('an environment with a nonzero SteamAppId or SteamGameId was launched by Steam', () => {
+  assert.equal(Model.steamLaunched(env('HOME=/home/a', 'SteamAppId=730', 'SteamClientLaunch=1')), true);
+  assert.equal(Model.steamLaunched(env('SteamGameId=2358720')), true);
+});
+
+test('an environment without them, or with 0 or junk, was not', () => {
+  assert.equal(Model.steamLaunched(env('HOME=/home/a', 'PATH=/bin')), false);
+  assert.equal(Model.steamLaunched(env('SteamAppId=0', 'SteamGameId=0')), false);
+  assert.equal(Model.steamLaunched(env('SteamAppId=', 'SteamAppId=abc', 'NotSteamAppId=730')), false);
+  assert.equal(Model.steamLaunched(''), false);
+  assert.equal(Model.steamLaunched(null), false);
+});
+
+test('a window whose pid was launched by Steam is a game, whatever its class', () => {
+  const cs2 = client({ class: 'cs2', pid: 4242 });
+  assert.equal(Model.isGame(cs2, { 4242: true }), true);
+  assert.equal(Model.pickGame([cs2], { 4242: true }).class, 'cs2');
+});
+
+test('a window whose pid is not known to be launched by Steam is not a game', () => {
+  const app = client({ class: 'cs2', pid: 4242 });
+  assert.equal(Model.isGame(app, {}), false);
+  assert.equal(Model.isGame(app, { 4242: false }), false);
+  assert.equal(Model.isGame(app), false);
+});
+
+test('the Steam client windows are never games, even with Steam env or contentType', () => {
+  for (const cls of ['steam', 'steamwebhelper'])
+    assert.equal(Model.isGame(client({ class: cls, initialClass: cls, pid: 7, contentType: 'game' }), { 7: true }), false, cls);
+});
+
+test('an invalid pid is ignored', () => {
+  for (const pid of [0, -1, 1.5, '12', 'x', null, undefined, NaN])
+    assert.equal(Model.isGame(client({ pid }), { 0: true, '-1': true, '1.5': true, 12: true, null: true, NaN: true }), false, String(pid));
+  assert.deepEqual(Array.from(Model.pidsToCheck([client({ pid: 0 }), client({ pid: -5 }), client({ pid: 'x' })], {})), []);
+});
+
+test('pidsToCheck lists each unchecked pid once and skips cached ones and the Steam client', () => {
+  const clients = [
+    client({ pid: 10 }), client({ pid: 10 }), client({ pid: 11 }),
+    client({ pid: 12, class: 'steam' }), client({ pid: 13, mapped: false }),
+  ];
+  assert.deepEqual(Array.from(Model.pidsToCheck(clients, { 11: false })), [10]);
+});
+
+test('prune drops cache entries for pids that are gone and keeps the same object otherwise', () => {
+  const cache = { 10: true, 11: false };
+  assert.equal(Model.prune(cache, [client({ pid: 10 }), client({ pid: 11 })]), cache);
+  assert.deepEqual({ ...Model.prune(cache, [client({ pid: 10 })]) }, { 10: true });
+});
