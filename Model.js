@@ -13,17 +13,71 @@ function windowClass(client) {
   return String((client && (client.class || client.initialClass)) || "")
 }
 
-function isGame(client) {
-  if (!client || client.mapped === false) return false
-  return STEAM_CLASS.test(windowClass(client)) || client.contentType === "game"
+// The Steam client's own windows, which are not games.
+function isSteamClient(client) {
+  var cls = windowClass(client)
+  return cls === "steam" || cls === "steamwebhelper"
+}
+
+// A usable process id: a positive integer, else 0. It names a /proc path, so
+// nothing else gets through.
+function validPid(pid) {
+  return typeof pid === "number" && isFinite(pid) && pid > 0 && Math.floor(pid) === pid ? pid : 0
+}
+
+// Steam sets SteamAppId/SteamGameId on every game it launches, native or
+// Proton, so a window can be a game while its class says "cs2".
+// `environ` is the NUL-separated text of /proc/<pid>/environ.
+function steamLaunched(environ) {
+  var entries = String(environ || "").split("\0")
+  for (var i = 0; i < entries.length; i++) {
+    if (/^Steam(App|Game)Id=0*[1-9]\d*$/.test(entries[i])) return true
+  }
+  return false
+}
+
+// `steamPids` maps a pid to whether its environment says Steam launched it.
+function isGame(client, steamPids) {
+  if (!client || client.mapped === false || isSteamClient(client)) return false
+  if (STEAM_CLASS.test(windowClass(client)) || client.contentType === "game") return true
+  var pid = validPid(client.pid)
+  return pid > 0 && !!steamPids && steamPids[pid] === true
+}
+
+// Pids whose environment has not been read yet, each once.
+function pidsToCheck(clients, steamPids) {
+  var pids = []
+  var list = clients || []
+  for (var i = 0; i < list.length; i++) {
+    var pid = validPid(list[i] && list[i].pid)
+    if (pid === 0 || list[i].mapped === false || isSteamClient(list[i])) continue
+    if ((steamPids && pid in steamPids) || pids.indexOf(pid) !== -1) continue
+    pids.push(pid)
+  }
+  return pids
+}
+
+// The cache without pids that no window has any more; the same object when
+// nothing was dropped, so callers can tell.
+function prune(steamPids, clients) {
+  var alive = {}
+  var list = clients || []
+  for (var i = 0; i < list.length; i++) alive[validPid(list[i] && list[i].pid)] = true
+  var kept = {}
+  var dropped = false
+  for (var key in steamPids) {
+    if (alive[key]) kept[key] = steamPids[key]
+    else dropped = true
+  }
+  return dropped ? kept : steamPids
 }
 
 // The most recently focused game: Hyprland numbers focus history from 0.
-function pickGame(clients) {
+function pickGame(clients, steamPids) {
   var best = null
   var list = clients || []
   for (var i = 0; i < list.length; i++) {
-    if (!isGame(list[i])) continue
+    if (!isGame(list[i], steamPids)) continue
     if (!best || list[i].focusHistoryID < best.focusHistoryID) best = list[i]
   }
   return best

@@ -15,7 +15,7 @@ Services mount when the shell starts, so restart it once after enabling.
 
 ## How it works
 
-- A window counts as a game when its class matches `steam_app_<number>` or Hyprland reports its content type as `game`. With several games, the most recently focused one is shown.
+- A window counts as a game when its class matches `steam_app_<number>`, Hyprland reports its content type as `game`, or its process was launched by Steam (a nonzero `SteamAppId` or `SteamGameId` in `/proc/<pid>/environ`, which catches native games such as CS2). The Steam client's own windows are ignored. Each process is checked once. With several games, the most recently focused one is shown.
 - The picture shows only when the game's workspace is not displayed on any monitor (a special workspace counts when it is currently shown).
 - The live capture runs only while the picture is on screen, so nothing streams in the background.
 - The picture is 22% of the screen width, matches the game's aspect ratio and sits on the focused monitor. Its surface is only as large as the picture, so it never blocks clicks elsewhere.

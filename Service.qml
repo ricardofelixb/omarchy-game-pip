@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import qs.Commons as Commons
 import "Model.js" as Model
 
@@ -31,7 +32,26 @@ Item {
     return list
   }
 
-  readonly property var game: Model.pickGame(hyprClients)
+  // pid -> whether Steam launched it, read once per process from its
+  // environment (class and contentType miss games like native CS2).
+  property var steamPids: ({})
+  property var pidsToRead: []
+
+  onHyprClientsChanged: {
+    var kept = Model.prune(steamPids, hyprClients)
+    if (kept !== steamPids) steamPids = kept
+    var next = Model.pidsToCheck(hyprClients, kept)
+    if (JSON.stringify(next) !== JSON.stringify(pidsToRead)) pidsToRead = next
+  }
+
+  function recordPid(pid, environ) {
+    var next = Object.assign({}, steamPids)
+    next[pid] = Model.steamLaunched(environ)
+    steamPids = next
+    pidsToRead = Model.pidsToCheck(hyprClients, next)
+  }
+
+  readonly property var game: Model.pickGame(hyprClients, steamPids)
   readonly property bool wanted: Model.shouldShow(game, hyprMonitors)
 
   // The window keeps the last game while it fades out, after `game` is gone.
@@ -68,6 +88,19 @@ Item {
   }
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  // /proc/<pid>/environ is NUL-separated; the pid comes from Model.validPid via
+  // pidsToCheck, so it is a plain positive integer in a fixed path.
+  Instantiator {
+    model: root.pidsToRead
+
+    FileView {
+      required property int modelData
+      path: "/proc/" + modelData + "/environ"
+      onLoaded: root.recordPid(modelData, text())
+      onLoadFailed: root.recordPid(modelData, "")
+    }
+  }
 
   PipWindow {
     screen: root.screenForPip
