@@ -128,7 +128,7 @@ function clamp(value, low, high) {
 
 // Between 12% and 60% of the screen width, and never taller than the screen.
 function clampWidth(width, screenWidth, screenHeight, aspect) {
-  var max = Math.min(screenWidth * MAX_WIDTH_FRACTION, screenHeight * aspect)
+  var max = Math.floor(Math.min(screenWidth * MAX_WIDTH_FRACTION, screenHeight * aspect))
   var min = Math.min(screenWidth * MIN_WIDTH_FRACTION, max)
   return Math.round(clamp(width, min, max))
 }
