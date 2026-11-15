@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "author": "Ricardo Felix",
   "license": "MIT",
-  "description": "A small live picture-in-picture of your running Steam game in the bottom-right corner while you are on another workspace. Click it to jump back to the game.",
+  "description": "A small live picture-in-picture of your running Steam game while you are on another workspace. Drag or scroll to move and resize it; click it to jump back to the game.",
   "kinds": [
     "service"
   ],
