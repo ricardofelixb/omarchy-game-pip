@@ -286,7 +286,8 @@ PanelWindow {
     WheelHandler {
       acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
       onWheel: event => {
-        if (!window.screen || event.angleDelta.y === 0) return
+        // Not while a button is held: the press owns the surface until release.
+        if (!window.screen || window.start || event.angleDelta.y === 0) return
         window.resizeTo(Model.scrollWidth(window.rect.width, event.angleDelta.y))
         wheelDone.restart()
       }
