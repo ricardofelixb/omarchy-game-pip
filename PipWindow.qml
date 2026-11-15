@@ -7,14 +7,13 @@ import qs.Commons
 import qs.Ui
 import "Model.js" as Model
 
-// The PiP surface: exactly as big as the picture, so it never covers anything
-// else, placed with top/left layer margins. It stays mapped through the
-// fade-out and capture runs only while mapped. Drag it to move, drag the corner
-// handle or scroll to resize; the result is reported once, on release.
-//
-// While a drag is under way the surface covers the whole screen and the card is
-// drawn at its live position: the pointer then reports stable screen
-// coordinates instead of ones relative to a surface that is itself moving.
+// The PiP surface: a transparent layer surface over the whole monitor, with the
+// card drawn at its rect and an input mask limited to the card, so clicks
+// anywhere else reach the windows underneath. The surface never changes while
+// the PiP is dragged or resized, and the pointer always reports screen
+// coordinates. It stays mapped through the fade-out and capture runs only while
+// mapped. Drag it to move, drag the corner handle or scroll to resize; the
+// result is reported once, on release.
 PanelWindow {
   id: window
 
@@ -26,7 +25,7 @@ PanelWindow {
   property var placement: null
   // Pixel rect while a gesture is under way; it tracks the pointer directly.
   property var live: null
-  // A drag past the click threshold is under way: the surface covers the screen.
+  // A drag past the click threshold is under way.
   property bool gesturing: false
   property string mode: ""
   // The rect and pointer (screen pixels) at press.
@@ -56,16 +55,10 @@ PanelWindow {
   readonly property string iconSource: desktopEntry && desktopEntry.icon ? Quickshell.iconPath(desktopEntry.icon, true) : ""
   readonly property int border: Math.max(1, Style.normalBorderWidth)
 
-  // The compositor has applied the full-screen size, so pointer coordinates
-  // are screen coordinates.
-  readonly property bool stretched: gesturing && !!screen && width >= screen.width && height >= screen.height
-
   visible: mapped
   color: "transparent"
-  anchors { top: true; left: true; right: gesturing; bottom: gesturing }
-  margins { left: gesturing ? 0 : rect.x; top: gesturing ? 0 : rect.y }
-  implicitWidth: rect.width
-  implicitHeight: rect.height
+  anchors { top: true; left: true; right: true; bottom: true }
+  mask: Region { item: card }
   exclusionMode: ExclusionMode.Ignore
   WlrLayershell.namespace: "game-pip"
   WlrLayershell.layer: WlrLayer.Overlay
@@ -87,17 +80,13 @@ PanelWindow {
     live = Model.resizeRect(rect, width, c.right, c.bottom, screen.width, screen.height, aspect)
   }
 
-  // The pointer in screen pixels. Until the surface has stretched, it is still
-  // the PiP-sized one sitting at the rect the press began on.
+  // The surface covers the monitor, so window coordinates are screen pixels.
   function pointer(item, mouse) {
-    var p = item.mapToItem(null, mouse.x, mouse.y)
-    var origin = stretched ? { x: 0, y: 0 } : start.rect
-    return { x: origin.x + p.x, y: origin.y + p.y }
+    return item.mapToItem(null, mouse.x, mouse.y)
   }
 
   function press(item, mouse, kind) {
     wheelDone.stop() // a pending scroll save joins this gesture's save
-    start = { rect: rect, x: 0, y: 0 }
     var p = pointer(item, mouse)
     start = { rect: rect, x: p.x, y: p.y }
     mode = kind
@@ -156,8 +145,8 @@ PanelWindow {
 
   BorderSurface {
     id: card
-    x: window.stretched ? window.rect.x : 0
-    y: window.stretched ? window.rect.y : 0
+    x: window.rect.x
+    y: window.rect.y
     width: window.rect.width
     height: window.rect.height
     radius: Style.cornerRadius
