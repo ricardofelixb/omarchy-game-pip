@@ -11,6 +11,10 @@ import "Model.js" as Model
 // else, placed with top/left layer margins. It stays mapped through the
 // fade-out and capture runs only while mapped. Drag it to move, drag the corner
 // handle or scroll to resize; the result is reported once, on release.
+//
+// While a drag is under way the surface covers the whole screen and the card is
+// drawn at its live position: the pointer then reports stable screen
+// coordinates instead of ones relative to a surface that is itself moving.
 PanelWindow {
   id: window
 
@@ -22,6 +26,11 @@ PanelWindow {
   property var placement: null
   // Pixel rect while a gesture is under way; it tracks the pointer directly.
   property var live: null
+  // A drag past the click threshold is under way: the surface covers the screen.
+  property bool gesturing: false
+  property string mode: ""
+  // The rect and pointer (screen pixels) at press.
+  property var start: null
   // The handle's corner is fixed for the length of a resize.
   property var pinnedCorner: null
 
@@ -47,10 +56,14 @@ PanelWindow {
   readonly property string iconSource: desktopEntry && desktopEntry.icon ? Quickshell.iconPath(desktopEntry.icon, true) : ""
   readonly property int border: Math.max(1, Style.normalBorderWidth)
 
+  // The compositor has applied the full-screen size, so pointer coordinates
+  // are screen coordinates.
+  readonly property bool stretched: gesturing && !!screen && width >= screen.width && height >= screen.height
+
   visible: mapped
   color: "transparent"
-  anchors { top: true; left: true }
-  margins { left: rect.x; top: rect.y }
+  anchors { top: true; left: true; right: gesturing; bottom: gesturing }
+  margins { left: gesturing ? 0 : rect.x; top: gesturing ? 0 : rect.y }
   implicitWidth: rect.width
   implicitHeight: rect.height
   exclusionMode: ExclusionMode.Ignore
@@ -74,20 +87,78 @@ PanelWindow {
     live = Model.resizeRect(rect, width, c.right, c.bottom, screen.width, screen.height, aspect)
   }
 
+  // The pointer in screen pixels. Until the surface has stretched, it is still
+  // the PiP-sized one sitting at the rect the press began on.
+  function pointer(item, mouse) {
+    var p = item.mapToItem(null, mouse.x, mouse.y)
+    var origin = stretched ? { x: 0, y: 0 } : start.rect
+    return { x: origin.x + p.x, y: origin.y + p.y }
+  }
+
+  function press(item, mouse, kind) {
+    start = { rect: rect, x: 0, y: 0 }
+    var p = pointer(item, mouse)
+    start = { rect: rect, x: p.x, y: p.y }
+    mode = kind
+    pinnedCorner = kind === "resize" ? corner : null
+  }
+
+  // Nothing changes until the pointer is 6px from where it went down, so a
+  // click stays a click. Everything is measured from the press, not per event.
+  function drag(item, mouse) {
+    if (!start || !screen) return
+    var p = pointer(item, mouse)
+    var dx = p.x - start.x
+    var dy = p.y - start.y
+    if (!gesturing) {
+      if (Math.hypot(dx, dy) < 6) return
+      gesturing = true
+    }
+    if (mode === "move") {
+      live = Model.moveRect(start.rect, dx, dy, screen.width, screen.height)
+    } else {
+      var c = pinnedCorner
+      var grow = (dx * (c.right ? 1 : -1) + dy * (c.bottom ? 1 : -1) * aspect) / 2
+      live = Model.resizeRect(start.rect, start.rect.width + grow, c.right, c.bottom, screen.width, screen.height, aspect)
+    }
+  }
+
+  // End of a press: true when it was a drag (saved), false when it was a click.
+  function release() {
+    var dragged = gesturing
+    if (dragged) finish()
+    start = null
+    mode = ""
+    pinnedCorner = null
+    return dragged
+  }
+
   // Report the finished gesture and let the saved placement take over.
   function finish() {
-    if (!live || !screen) return
-    var state = Model.toFractions(live, screen.width, screen.height)
+    var shape = live
     live = null
-    pinnedCorner = null
-    placed(state)
+    gesturing = false
+    if (shape && screen) placed(Model.toFractions(shape, screen.width, screen.height))
   }
 
   Timer { id: wheelDone; interval: 400; onTriggered: window.finish() }
 
+  // Holds the cursor shape while the pointer is dragging outside the card.
+  MouseArea {
+    anchors.fill: parent
+    visible: window.gesturing
+    acceptedButtons: Qt.NoButton
+    hoverEnabled: true
+    cursorShape: window.mode === "move" ? Qt.SizeAllCursor
+      : window.corner.right === window.corner.bottom ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
+  }
+
   BorderSurface {
     id: card
-    anchors.fill: parent
+    x: window.stretched ? window.rect.x : 0
+    y: window.stretched ? window.rect.y : 0
+    width: window.rect.width
+    height: window.rect.height
     radius: Style.cornerRadius
     color: Color.background
     borderSpec: Border.flat(Util.alpha(Color.menu.border, 0.6), window.border)
@@ -164,28 +235,16 @@ PanelWindow {
     HoverHandler { id: hover }
 
     // Press and release in place focuses the game; dragging past a few pixels
-    // moves the PiP. Each move adds the pointer's offset from where it grabbed.
+    // moves the PiP.
     MouseArea {
       id: body
-      property real grabX: 0
-      property real grabY: 0
-      property bool moving: false
       anchors.fill: parent
       acceptedButtons: Qt.LeftButton
-      cursorShape: moving ? Qt.SizeAllCursor : Qt.PointingHandCursor
-      onPressed: mouse => { grabX = mouse.x; grabY = mouse.y; moving = false }
-      onPositionChanged: mouse => {
-        var dx = mouse.x - grabX
-        var dy = mouse.y - grabY
-        if (!pressed || !window.screen || (!moving && Math.hypot(dx, dy) < 6)) return
-        moving = true
-        window.live = Model.moveRect(window.rect, dx, dy, window.screen.width, window.screen.height)
-      }
-      onReleased: {
-        if (moving) window.finish()
-        else if (containsMouse) window.activated()
-        moving = false
-      }
+      cursorShape: window.gesturing ? Qt.SizeAllCursor : Qt.PointingHandCursor
+      onPressed: mouse => window.press(body, mouse, "move")
+      onPositionChanged: mouse => { if (pressed) window.drag(body, mouse) }
+      onReleased: { if (!window.release() && containsMouse) window.activated() }
+      onCanceled: window.release()
     }
 
     // Resize handle on the corner nearest the screen centre.
@@ -212,22 +271,14 @@ PanelWindow {
 
       MouseArea {
         id: grip
-        property real grabX: 0
-        property real grabY: 0
         anchors.fill: parent
         anchors.margins: -4
         acceptedButtons: Qt.LeftButton
         cursorShape: window.corner.right === window.corner.bottom ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
-        onPressed: mouse => { grabX = mouse.x; grabY = mouse.y; window.pinnedCorner = window.corner }
-        onPositionChanged: mouse => {
-          if (!pressed || !window.screen) return
-          var c = window.corner
-          var dx = (mouse.x - grabX) * (c.right ? 1 : -1)
-          var dy = (mouse.y - grabY) * (c.bottom ? 1 : -1)
-          window.resizeTo(window.rect.width + (dx + dy * window.aspect) / 2)
-        }
-        onReleased: window.finish()
-        onCanceled: window.finish()
+        onPressed: mouse => window.press(grip, mouse, "resize")
+        onPositionChanged: mouse => { if (pressed) window.drag(grip, mouse) }
+        onReleased: { if (!window.release() && containsMouse) window.activated() }
+        onCanceled: window.release()
       }
     }
 
