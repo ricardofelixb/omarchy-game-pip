@@ -1,0 +1,105 @@
+import QtQuick
+import Quickshell
+import Quickshell.Hyprland
+import qs.Commons as Commons
+import "Model.js" as Model
+
+// Shows a live picture-in-picture of the running Steam game while its
+// workspace is out of sight. Nothing to configure: it mounts with the shell,
+// stays unmapped without a game, and only captures while the PiP is on screen.
+Item {
+  id: root
+
+  // Injected by omarchy-shell (the service loader).
+  property var shell: null
+
+  readonly property var hyprClients: {
+    var list = []
+    var values = Hyprland.toplevels ? Hyprland.toplevels.values : []
+    for (var i = 0; i < values.length; i++) {
+      var ipc = values[i] ? values[i].lastIpcObject : null
+      if (ipc && ipc.address) list.push(ipc)
+    }
+    return list
+  }
+  readonly property var hyprMonitors: {
+    var list = []
+    var values = Hyprland.monitors ? Hyprland.monitors.values : []
+    for (var i = 0; i < values.length; i++) {
+      if (values[i] && values[i].lastIpcObject) list.push(values[i].lastIpcObject)
+    }
+    return list
+  }
+
+  readonly property var game: Model.pickGame(hyprClients)
+  readonly property bool wanted: Model.shouldShow(game, hyprMonitors)
+
+  // The window keeps the last game while it fades out, after `game` is gone.
+  property var lastGame: null
+  property var lastToplevel: null
+  onGameChanged: {
+    if (!game) return
+    lastGame = game
+    lastToplevel = toplevelFor(game.address)
+  }
+
+  readonly property var screenForPip: {
+    var name = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
+    var screens = Quickshell.screens || []
+    for (var i = 0; i < screens.length; i++) {
+      if (screens[i].name === name) return screens[i]
+    }
+    return screens.length > 0 ? screens[0] : null
+  }
+
+  readonly property var refreshEvents: [
+    "openwindow", "closewindow", "movewindow", "movewindowv2", "workspace", "workspacev2",
+    "focusedmon", "focusedmonv2", "activespecial", "activespecialv2", "activewindowv2",
+    "moveworkspace", "moveworkspacev2", "fullscreen"
+  ]
+
+  function toplevelFor(address) {
+    var wanted = String(address).replace(/^0x/, "").toLowerCase()
+    var values = Hyprland.toplevels ? Hyprland.toplevels.values : []
+    for (var i = 0; i < values.length; i++) {
+      if (String(values[i].address).replace(/^0x/, "").toLowerCase() === wanted) return values[i]
+    }
+    return null
+  }
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  PipWindow {
+    screen: root.screenForPip
+    shown: root.wanted && root.screenForPip !== null
+    toplevel: root.lastToplevel
+    client: root.lastGame
+    fallbackTitle: strings.t("pip.untitled")
+    onActivated: {
+      var command = Model.focusCommand(root.lastGame ? root.lastGame.address : "")
+      if (command) Hyprland.dispatch(command)
+    }
+  }
+
+  // Quickshell updates window state on most events but not the focus order or
+  // special workspaces, so ask again after the compositor settles.
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (root.refreshEvents.indexOf(String(event && event.name ? event.name : "").toLowerCase()) !== -1)
+        refresh.restart()
+    }
+  }
+
+  Timer {
+    id: refresh
+    interval: 100
+    onTriggered: {
+      Hyprland.refreshToplevels()
+      Hyprland.refreshWorkspaces()
+      Hyprland.refreshMonitors()
+    }
+  }
+
+  Component.onCompleted: refresh.start()
+}
