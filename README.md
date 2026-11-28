@@ -2,6 +2,8 @@
 
 An Omarchy shell plugin that keeps an eye on your Steam game. When a game is running and you switch to another workspace, a small live picture of it appears, bottom-right by default. When the game's workspace is visible again, the picture goes away. Click it to focus the game, which also takes you to its workspace.
 
+![Game PiP showing a live picture of the game in the bottom-right corner of another workspace](preview.png)
+
 There is no bar icon, no settings and nothing to set up.
 
 ## Install
@@ -12,6 +14,18 @@ omarchy restart shell
 ```
 
 Services mount when the shell starts, so restart it once after enabling.
+
+## Remove
+
+```bash
+omarchy plugin remove ricardofelixb.game-pip
+```
+
+It asks for confirmation (pass `--yes` to skip it) and unloads the plugin from the running shell, so no restart is needed. The remembered position and size stay in `~/.local/state/omarchy-game-pip/`. Delete that folder to remove them too:
+
+```bash
+rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-game-pip"
+```
 
 ## How it works
 
