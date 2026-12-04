@@ -3,7 +3,7 @@ import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
-import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -49,14 +49,14 @@ PanelWindow {
     : live ? Model.place(live.x, live.y, live.width, screen.width, screen.height, aspect)
     : placement ? Model.fromFractions(placement, screen.width, screen.height, sourceSize)
     : Model.defaultRect(screen.width, screen.height, sourceSize,
-        { right: Style.gapsOut + reserved(2), bottom: Style.gapsOut + reserved(3) })
+        { right: Commons.Style.gapsOut + reserved(2), bottom: Commons.Style.gapsOut + reserved(3) })
   readonly property var corner: pinnedCorner ? pinnedCorner
     : (screen ? Model.handleCorner(rect, screen.width, screen.height) : { right: false, bottom: false })
   readonly property string appId: client ? String(client.class || client.initialClass || "") : ""
   readonly property string title: client && client.title ? String(client.title) : fallbackTitle
   readonly property var desktopEntry: appId ? (DesktopEntries.byId(appId) || DesktopEntries.heuristicLookup(appId)) : null
   readonly property string iconSource: desktopEntry && desktopEntry.icon ? Quickshell.iconPath(desktopEntry.icon, true) : ""
-  readonly property int border: Math.max(1, Style.normalBorderWidth)
+  readonly property int border: Math.max(1, Commons.Style.normalBorderWidth)
 
   visible: mapped
   color: "transparent"
@@ -152,20 +152,20 @@ PanelWindow {
     y: window.rect.y
     width: window.rect.width
     height: window.rect.height
-    radius: Style.cornerRadius
-    color: Color.background
-    borderSpec: Border.flat(Util.alpha(Color.menu.border, 0.6), window.border)
+    radius: Commons.Style.cornerRadius
+    color: Commons.Color.background
+    borderSpec: Commons.Border.flat(Commons.Util.alpha(Commons.Color.menu.border, 0.6), window.border)
     opacity: window.shown ? 1 : 0
     scale: window.shown ? 1 : 0.97
 
     Behavior on opacity {
-      NumberAnimation { duration: Style.duration(window.shown ? 180 : 120); easing.type: Easing.OutCubic }
+      NumberAnimation { duration: Commons.Style.duration(window.shown ? 180 : 120); easing.type: Easing.OutCubic }
     }
     Behavior on scale {
       NumberAnimation {
-        duration: Style.duration(window.shown ? 180 : 120)
+        duration: Commons.Style.duration(window.shown ? 180 : 120)
         easing.type: Easing.Bezier
-        easing.bezierCurve: Style.easeOut
+        easing.bezierCurve: Commons.Style.easeOut
       }
     }
 
@@ -188,8 +188,8 @@ PanelWindow {
 
       Column {
         anchors.centerIn: parent
-        width: parent.width - Style.spacing.md * 2
-        spacing: Style.spacing.sm
+        width: parent.width - Commons.Style.spacing.md * 2
+        spacing: Commons.Style.spacing.sm
         visible: !capture.hasContent
 
         Image {
@@ -206,9 +206,9 @@ PanelWindow {
           width: parent.width
           text: window.title
           textFormat: Text.PlainText
-          color: Color.menu.text
-          font.family: Style.font.menuFamily
-          font.pixelSize: Style.font.bodySmall
+          color: Commons.Color.menu.text
+          font.family: Commons.Style.font.menuFamily
+          font.pixelSize: Commons.Style.font.bodySmall
           horizontalAlignment: Text.AlignHCenter
           elide: Text.ElideRight
         }
@@ -221,7 +221,7 @@ PanelWindow {
       anchors.margins: window.border
       visible: false
       layer.enabled: true
-      radius: Math.max(0, Style.cornerRadius - window.border)
+      radius: Math.max(0, Commons.Style.cornerRadius - window.border)
       color: "black"
     }
 
